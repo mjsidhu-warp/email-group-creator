@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Vercel
+.vercel
+
+# Secrets / credentials
+service-account.json
+*.pem
+.env
+.env.*
+
+# OS / editor cruft
+.DS_Store
+.Rhistory
