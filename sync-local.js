@@ -1,11 +1,23 @@
 const { google } = require("googleapis");
 const path = require("path");
 
+function colToIndex(col) {
+  let index = 0;
+  for (const c of col.toUpperCase()) {
+    index = index * 26 + c.charCodeAt(0) - 64;
+  }
+  return index - 1;
+}
+
 async function syncGroups() {
   const credentials = require(path.resolve("./service-account.json"));
   const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
   const SPREADSHEET_ID = process.env.SPREADSHEET_ID;
   const DOMAIN = "wearewarp.com";
+  const SHEET_NAME = process.env.SHEET_NAME || "Sheet1";
+  const dockCol = colToIndex(process.env.COL_DOCK || "A");
+  const emailCol = colToIndex(process.env.COL_EMAIL || "D");
+  const statusCol = colToIndex(process.env.COL_STATUS || "G");
 
   // Auth for Sheets
   const sheetsAuth = new google.auth.GoogleAuth({
@@ -30,7 +42,7 @@ async function syncGroups() {
   console.log("Reading sheet...");
   const sheetRes = await sheets.spreadsheets.values.get({
     spreadsheetId: SPREADSHEET_ID,
-    range: "A:G",
+    range: `'${SHEET_NAME}'`,
   });
 
   const rows = sheetRes.data.values || [];
@@ -40,9 +52,9 @@ async function syncGroups() {
   const desiredGroups = {};
 
   for (const row of data) {
-    const dock = (row[0] || "").trim().toLowerCase();
-    const email = (row[3] || "").trim().toLowerCase();
-    const status = (row[6] || "").trim().toLowerCase();
+    const dock = (row[dockCol] || "").trim().toLowerCase();
+    const email = (row[emailCol] || "").trim().toLowerCase();
+    const status = (row[statusCol] || "").trim().toLowerCase();
 
     if (!dock || !email || status !== "live") continue;
 

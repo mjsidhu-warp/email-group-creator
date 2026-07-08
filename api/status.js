@@ -1,5 +1,13 @@
 const { google } = require("googleapis");
 
+function colToIndex(col) {
+  let index = 0;
+  for (const c of col.toUpperCase()) {
+    index = index * 26 + c.charCodeAt(0) - 64;
+  }
+  return index - 1;
+}
+
 module.exports = async (req, res) => {
   if (req.headers["authorization"] !== `Bearer ${process.env.CRON_SECRET}`) {
     return res.status(401).json({ error: "Unauthorized" });
@@ -10,6 +18,10 @@ module.exports = async (req, res) => {
     const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
     const SPREADSHEET_ID = process.env.SPREADSHEET_ID;
     const DOMAIN = process.env.DOMAIN || "wearewarp.com";
+    const SHEET_NAME = process.env.SHEET_NAME || "Sheet1";
+    const dockCol = colToIndex(process.env.COL_DOCK || "A");
+    const emailCol = colToIndex(process.env.COL_EMAIL || "D");
+    const statusCol = colToIndex(process.env.COL_STATUS || "G");
 
     const sheetsAuth = new google.auth.GoogleAuth({
       credentials,
@@ -30,7 +42,7 @@ module.exports = async (req, res) => {
 
     const sheetRes = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: "A:G",
+      range: `'${SHEET_NAME}'`,
     });
 
     const rows = sheetRes.data.values || [];
@@ -38,9 +50,9 @@ module.exports = async (req, res) => {
 
     const desiredGroups = {};
     for (const row of data) {
-      const dock = (row[0] || "").trim().toLowerCase();
-      const email = (row[3] || "").trim().toLowerCase();
-      const status = (row[6] || "").trim().toLowerCase();
+      const dock = (row[dockCol] || "").trim().toLowerCase();
+      const email = (row[emailCol] || "").trim().toLowerCase();
+      const status = (row[statusCol] || "").trim().toLowerCase();
       if (!dock || !email || status !== "live") continue;
       if (!desiredGroups[dock]) desiredGroups[dock] = new Set();
       desiredGroups[dock].add(email);

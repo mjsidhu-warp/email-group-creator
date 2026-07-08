@@ -1,7 +1,14 @@
 const { google } = require("googleapis");
 
+function colToIndex(col) {
+  let index = 0;
+  for (const c of col.toUpperCase()) {
+    index = index * 26 + c.charCodeAt(0) - 64;
+  }
+  return index - 1;
+}
+
 module.exports = async (req, res) => {
-  // Verify request is from Vercel Cron
   if (req.headers["authorization"] !== `Bearer ${process.env.CRON_SECRET}`) {
     return res.status(401).json({ error: "Unauthorized" });
   }
@@ -11,15 +18,17 @@ module.exports = async (req, res) => {
     const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
     const SPREADSHEET_ID = process.env.SPREADSHEET_ID;
     const DOMAIN = process.env.DOMAIN || "wearewarp.com";
+    const SHEET_NAME = process.env.SHEET_NAME || "Sheet1";
+    const dockCol = colToIndex(process.env.COL_DOCK || "A");
+    const emailCol = colToIndex(process.env.COL_EMAIL || "D");
+    const statusCol = colToIndex(process.env.COL_STATUS || "G");
 
-    // Auth for Sheets
     const sheetsAuth = new google.auth.GoogleAuth({
       credentials,
       scopes: ["https://www.googleapis.com/auth/spreadsheets.readonly"],
     });
     const sheets = google.sheets({ version: "v4", auth: sheetsAuth });
 
-    // Auth for Admin (JWT for reliable impersonation)
     const adminAuth = new google.auth.JWT({
       email: credentials.client_email,
       key: credentials.private_key,
@@ -31,22 +40,20 @@ module.exports = async (req, res) => {
     });
     const admin = google.admin({ version: "directory_v1", auth: adminAuth });
 
-    // 1. Read the sheet
     const sheetRes = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: "A:G",
+      range: `'${SHEET_NAME}'`,
     });
 
     const rows = sheetRes.data.values || [];
     const data = rows.slice(1);
 
-    // 2. Build desired state: { "dock-name": Set<email> }
     const desiredGroups = {};
 
     for (const row of data) {
-      const dock = (row[0] || "").trim().toLowerCase();
-      const email = (row[3] || "").trim().toLowerCase();
-      const status = (row[6] || "").trim().toLowerCase();
+      const dock = (row[dockCol] || "").trim().toLowerCase();
+      const email = (row[emailCol] || "").trim().toLowerCase();
+      const status = (row[statusCol] || "").trim().toLowerCase();
 
       if (!dock || !email || status !== "live") continue;
 
@@ -58,12 +65,10 @@ module.exports = async (req, res) => {
 
     const results = [];
 
-    // 3. Sync each group
     for (const [dock, desiredEmails] of Object.entries(desiredGroups)) {
       const groupEmail = `${dock}@${DOMAIN}`;
       const groupResult = { group: groupEmail, added: [], removed: [], errors: [] };
 
-      // Ensure group exists
       try {
         await admin.groups.get({ groupKey: groupEmail });
       } catch (err) {
@@ -90,7 +95,6 @@ module.exports = async (req, res) => {
         }
       }
 
-      // Get current members
       const currentEmails = new Set();
       try {
         let pageToken = undefined;
@@ -110,7 +114,6 @@ module.exports = async (req, res) => {
         }
       }
 
-      // Add missing members
       for (const email of desiredEmails) {
         if (!currentEmails.has(email)) {
           try {
@@ -125,7 +128,6 @@ module.exports = async (req, res) => {
         }
       }
 
-      // Remove stale members
       for (const email of currentEmails) {
         if (!desiredEmails.has(email)) {
           try {
