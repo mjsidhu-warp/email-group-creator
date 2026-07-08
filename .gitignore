@@ -13,3 +13,4 @@ service-account.json
 # OS / editor cruft
 .DS_Store
 .Rhistory
+CLAUDE.md
