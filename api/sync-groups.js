@@ -143,6 +143,16 @@ module.exports = async (req, res) => {
       results.push(groupResult);
     }
 
+    const added = results.reduce((n, r) => n + r.added.length, 0);
+    const removed = results.reduce((n, r) => n + r.removed.length, 0);
+    const errors = results.reduce((n, r) => n + r.errors.length, 0);
+    console.log(`Sync complete: ${results.length} groups, +${added} added, -${removed} removed, ${errors} errors`);
+    for (const r of results) {
+      if (r.added.length || r.removed.length || r.errors.length) {
+        console.log(JSON.stringify(r));
+      }
+    }
+
     return res.status(200).json({ success: true, synced: results });
   } catch (err) {
     console.error("Sync failed:", err);
